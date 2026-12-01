@@ -1,0 +1,87 @@
+<script src="config.js"></script>
+  <script>
+    renderNavbar('index');
+    document.getElementById('lbl-umbral').textContent = UMBRAL_STOCK_BAJO;
+
+    let chartInstance = null;
+    let cacheSalidas = [];
+    let cacheInventario = [];
+
+    async function cargarDashboard() {
+      const [resInv, resSalidas] = await Promise.all([
+        db.from('inventario').select('*').order('codigo'),
+        db.from('salidas').select('codigo, fecha, cantidad')
+      ]);
+
+      cacheInventario = resInv.data || [];
+      cacheSalidas = resSalidas.data || [];
+
+      poblarSelectorAnios();
+      renderTablaStock();
+      renderGrafico();
+    }
+
+    function poblarSelectorAnios() {
+      const select = document.getElementById('filtro-anio');
+      const aniosSet = new Set([new Date().getFullYear()]);
+      cacheSalidas.forEach(s => aniosSet.add(parseFecha(s.fecha).anio));
+      const anios = Array.from(aniosSet).sort((a, b) => b - a);
+
+      select.innerHTML = anios.map(a => `<option value="${a}">${a}</option>`).join('');
+      select.addEventListener('change', renderGrafico);
+    }
+
+    function renderTablaStock() {
+      const tbody = document.getElementById('tabla-stock-resumen');
+      tbody.innerHTML = cacheInventario.map((item, idx) => {
+        const esBajo = item.stock_actual <= UMBRAL_STOCK_BAJO;
+        const bgRow = esBajo ? 'bg-red-50 text-red-900 font-semibold' : (idx % 2 === 1 ? 'bg-slate-50' : 'bg-white');
+
+        return `
+          <tr class="${bgRow}">
+            <td class="py-2 px-4">${item.descripcion}</td>
+            <td class="py-2 px-4 text-center font-mono ${esBajo ? 'text-red-600 font-bold' : ''}">${item.stock_actual}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderGrafico() {
+      const anioSeleccionado = Number(document.getElementById('filtro-anio').value);
+      const totalesPorMes = Array(12).fill(0);
+
+      cacheSalidas.forEach(s => {
+        const { anio, mesIndex } = parseFecha(s.fecha);
+        if (anio === anioSeleccionado) {
+          totalesPorMes[mesIndex] += s.cantidad;
+        }
+      });
+
+      const ctx = document.getElementById('chartGastoMensual').getContext('2d');
+      if (chartInstance) chartInstance.destroy();
+
+      chartInstance = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: MESES.map(m => m.toUpperCase()),
+          datasets: [{
+            label: `Salidas ${anioSeleccionado}`,
+            data: totalesPorMes,
+            borderColor: '#4472C4',
+            backgroundColor: '#4472C4',
+            borderWidth: 3,
+            pointRadius: 5,
+            tension: 0.1
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+    }
+
+    cargarDashboard();
+  </script>
