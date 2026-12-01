@@ -1,0 +1,121 @@
+<script src="config.js"></script>
+  <script>
+    renderNavbar('inventario');
+
+    // =========================================================================
+    // UMBRAL DE ALERTA DE STOCK BAJO (Definido en config.js = 20)
+    const ALERTA_MINIMA = UMBRAL_STOCK_BAJO; // Valor actual: 20
+    // =========================================================================
+    document.getElementById('span-umbral').textContent = ALERTA_MINIMA;
+
+    let inventarioCompleto = [];
+
+    async function cargarInventario() {
+      const [resInicial, resInventario] = await Promise.all([
+        db.from('inicial').select('codigo, stock_inicial'),
+        db.from('inventario').select('*').order('codigo')
+      ]);
+
+      const mapInicial = {};
+      (resInicial.data || []).forEach(i => mapInicial[i.codigo] = i.stock_inicial);
+
+      inventarioCompleto = (resInventario.data || []).map(item => ({
+        ...item,
+        stock_inicial: mapInicial[item.codigo] ?? 0
+      }));
+
+      renderTabla();
+    }
+
+    function renderTabla() {
+      const q = document.getElementById('buscador').value.toLowerCase();
+      const soloBajo = document.getElementById('solo-bajo').checked;
+
+      const filtrados = inventarioCompleto.filter(i => {
+        const coincideTexto = i.codigo.toLowerCase().includes(q) || i.descripcion.toLowerCase().includes(q);
+        const coincideAlerta = !soloBajo || i.stock_actual <= ALERTA_MINIMA;
+        return coincideTexto && coincideAlerta;
+      });
+
+      const tbody = document.getElementById('tabla-inventario');
+      if (filtrados.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-slate-400">No se encontraron insumos.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtrados.map(i => {
+        const esBajo = i.stock_actual <= ALERTA_MINIMA;
+        return `
+          <tr class="${esBajo ? 'bg-red-50/70' : 'hover:bg-slate-50'}">
+            <td class="py-2.5 px-4 font-mono font-bold text-slate-700">${i.codigo}</td>
+            <td class="py-2.5 px-4">${i.descripcion}</td>
+            <td class="py-2.5 px-4 text-right font-mono text-slate-500">${i.stock_inicial}</td>
+            <td class="py-2.5 px-4 text-right font-mono text-emerald-700">${i.entradas}</td>
+            <td class="py-2.5 px-4 text-right font-mono text-amber-700">${i.salidas}</td>
+            <td class="py-2.5 px-4 text-right font-mono font-bold ${esBajo ? 'text-red-600' : 'text-slate-900'}">${i.stock_actual}</td>
+            <td class="py-2.5 px-4 text-center">
+              ${esBajo
+                ? `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">Stock Bajo</span>`
+                : `<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">OK</span>`}
+            </td>
+            <td class="py-2.5 px-4 text-center">
+              <button onclick="editarInsumo('${i.codigo}')" class="text-xs text-blue-600 hover:underline font-semibold">Editar nombre</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function abrirModalInsumo() {
+      document.getElementById('modal-titulo').textContent = 'Nuevo Insumo';
+      document.getElementById('edit-mode').value = 'create';
+      document.getElementById('inp-codigo').value = '';
+      document.getElementById('inp-codigo').disabled = false;
+      document.getElementById('inp-descripcion').value = '';
+      document.getElementById('inp-inicial').value = 0;
+      document.getElementById('inp-inicial').disabled = false;
+      document.getElementById('modal-insumo').classList.remove('hidden');
+    }
+
+    function editarInsumo(codigo) {
+      const item = inventarioCompleto.find(x => x.codigo === codigo);
+      if (!item) return;
+      document.getElementById('modal-titulo').textContent = `Editar Descripción (${item.codigo})`;
+      document.getElementById('edit-mode').value = 'edit';
+      document.getElementById('inp-codigo').value = item.codigo;
+      document.getElementById('inp-codigo').disabled = true;
+      document.getElementById('inp-descripcion').value = item.descripcion;
+      document.getElementById('inp-inicial').value = item.stock_inicial;
+      document.getElementById('inp-inicial').disabled = true; // Stock inicial fijo, no editable
+      document.getElementById('modal-insumo').classList.remove('hidden');
+    }
+
+    function cerrarModal() {
+      document.getElementById('modal-insumo').classList.add('hidden');
+    }
+
+    document.getElementById('form-insumo').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const mode = document.getElementById('edit-mode').value;
+      const codigo = document.getElementById('inp-codigo').value.trim().toUpperCase();
+      const descripcion = document.getElementById('inp-descripcion').value.trim();
+      const stock_inicial = Number(document.getElementById('inp-inicial').value);
+
+      if (mode === 'create') {
+        const { error } = await db.from('inicial').insert([{ codigo, descripcion, stock_inicial }]);
+        if (error) return alert('Error al crear: ' + error.message);
+        await db.from('contrato').insert([{ codigo, cant_contrato: 0 }]);
+      } else {
+        const { error } = await db.from('inicial').update({ descripcion }).eq('codigo', codigo);
+        if (error) return alert('Error al actualizar: ' + error.message);
+      }
+
+      cerrarModal();
+      cargarInventario();
+    });
+
+    document.getElementById('buscador').addEventListener('input', renderTabla);
+    document.getElementById('solo-bajo').addEventListener('change', renderTabla);
+
+    cargarInventario();
+  </script>
