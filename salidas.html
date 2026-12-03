@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Salidas - Control Insumos Aseo y Cafetería</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <div id="navbar-container"></div>
+
+  <main class="max-w-[1440px] mx-auto px-4 py-6 space-y-6">
+    <!-- Formulario de registro de Salida -->
+    <section class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+      <form id="form-salida" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+        <div class="md:col-span-5">
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Insumo (Código - Descripción - Disponible)</label>
+          <select
+            id="sel-insumo"
+            required
+            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+          ></select>
+        </div>
+
+        <div class="md:col-span-3">
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Fecha</label>
+          <input
+            type="date"
+            id="inp-fecha"
+            required
+            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+          />
+        </div>
+
+        <div class="md:col-span-2">
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Cantidad</label>
+          <input
+            type="number"
+            id="inp-cantidad"
+            min="1"
+            required
+            placeholder="0"
+            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+          />
+        </div>
+
+        <div class="md:col-span-2">
+          <button
+            type="submit"
+            id="btn-guardar"
+            class="w-full bg-[#E87A24] hover:bg-orange-600 disabled:opacity-50 text-white font-semibold py-2 px-4 rounded-lg text-sm transition"
+          >
+            + Registrar Salida
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Filtro de Año para la matriz -->
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <p class="text-xs text-slate-500">
+        Cada salida registrada descuenta automáticamente del <strong>Stock Actual</strong> y alimenta la gráfica de <strong>Gasto mensual</strong> en Inicio.
+      </p>
+      <div class="flex items-center gap-2">
+        <label for="filtro-anio" class="text-sm font-semibold text-slate-700">Año matriz mensual:</label>
+        <select id="filtro-anio" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white"></select>
+      </div>
+    </div>
+
+    <!-- Dos paneles: Izquierda historial de movimientos / Derecha consolidado mensual -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+      <!-- Panel Izquierdo: Registro histórico con ID autoincrementable -->
+      <section class="xl:col-span-4 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="max-h-[640px] overflow-y-auto">
+          <table class="w-full text-xs text-left border-collapse">
+            <thead class="bg-[#E87A24] text-white uppercase sticky top-0">
+              <tr>
+                <th class="py-2.5 px-2 w-12">ID</th>
+                <th class="py-2.5 px-2">Código</th>
+                <th class="py-2.5 px-2">Fecha</th>
+                <th class="py-2.5 px-2 text-right">Cant.</th>
+                <th class="py-2.5 px-2">Mes</th>
+                <th class="py-2.5 px-2 text-center w-8">×</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-movimientos" class="divide-y divide-slate-200">
+              <tr>
+                <td colspan="6" class="p-6 text-center text-slate-400">Cargando salidas...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Panel Derecho: Matriz Enero - Diciembre + Promedio -->
+      <section class="xl:col-span-8 bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+        <table class="w-full text-xs text-left border-collapse">
+          <thead class="bg-[#E87A24] text-white uppercase">
+            <tr>
+              <th class="py-2.5 px-2">Código</th>
+              <th class="py-2.5 px-2 min-w-[190px]">Item</th>
+              <th class="py-2.5 px-1.5 text-right">Ene</th>
+              <th class="py-2.5 px-1.5 text-right">Feb</th>
+              <th class="py-2.5 px-1.5 text-right">Mar</th>
+              <th class="py-2.5 px-1.5 text-right">Abr</th>
+              <th class="py-2.5 px-1.5 text-right">May</th>
+              <th class="py-2.5 px-1.5 text-right">Jun</th>
+              <th class="py-2.5 px-1.5 text-right">Jul</th>
+              <th class="py-2.5 px-1.5 text-right">Ago</th>
+              <th class="py-2.5 px-1.5 text-right">Sep</th>
+              <th class="py-2.5 px-1.5 text-right">Oct</th>
+              <th class="py-2.5 px-1.5 text-right">Nov</th>
+              <th class="py-2.5 px-1.5 text-right">Dic</th>
+              <th class="py-2.5 px-2 text-right bg-orange-700">Promedio</th>
+            </tr>
+          </thead>
+          <tbody id="tabla-matriz" class="divide-y divide-slate-200">
+            <tr>
+              <td colspan="15" class="p-6 text-center text-slate-400">Cargando matriz...</td>
+            </tr>
+          </tbody>
+          <tfoot id="tfoot-totales" class="bg-orange-50 font-bold text-slate-900 border-t-2 border-[#E87A24]"></tfoot>
+        </table>
+      </section>
+    </div>
+  </main>
+
+  <script src="config.js"></script>
+  <script>
+    renderNavbar('salidas');
+    document.getElementById('inp-fecha').valueAsDate = new Date();
+
+    let inventario = [];
+    let salidas = [];
+
+    async function cargarDatos() {
+      const [resInv, resSal] = await Promise.all([
+        db.from('inventario').select('codigo, descripcion, stock_actual').order('codigo'),
+        db.from('salidas').select('*').order('fecha', { ascending: false }).order('id', { ascending: false })
+      ]);
+
+      if (resInv.error || resSal.error) {
+        console.error(resInv.error || resSal.error);
+        document.getElementById('tabla-movimientos').innerHTML =
+          `<tr><td colspan="6" class="p-6 text-center text-red-600">Error al conectar con Supabase.</td></tr>`;
+        return;
+      }
+
+      inventario = resInv.data || [];
+      salidas = resSal.data || [];
+
+      const selInsumo = document.getElementById('sel-insumo');
+      const insumoPrevio = selInsumo.value;
+      selInsumo.innerHTML = inventario
+        .map(i => `<option value="${i.codigo}">${i.codigo} - ${i.descripcion} (Disp: ${i.stock_actual})</option>`)
+        .join('');
+      if (insumoPrevio) selInsumo.value = insumoPrevio;
+
+      const anios = Array.from(
+        new Set([new Date().getFullYear(), ...salidas.map(s => parseFecha(s.fecha).anio)])
+      ).sort((a, b) => b - a);
+
+      const selAnio = document.getElementById('filtro-anio');
+      const anioPrevio = selAnio.value;
+      selAnio.innerHTML = anios.map(a => `<option value="${a}">${a}</option>`).join('');
+      if (anioPrevio && anios.includes(Number(anioPrevio))) selAnio.value = anioPrevio;
+
+      renderVistas();
+    }
+
+    function renderVistas() {
+      const anioFiltro = Number(document.getElementById('filtro-anio').value);
+
+      // 1. Panel izquierdo: Historial con ID autoincrementable
+      const tbodyMov = document.getElementById('tabla-movimientos');
+      if (salidas.length === 0) {
+        tbodyMov.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-slate-400">Sin salidas registradas aún.</td></tr>`;
+      } else {
+        tbodyMov.innerHTML = salidas.map(s => {
+          const { mesNombre } = parseFecha(s.fecha);
+          return `
+            <tr class="hover:bg-orange-50/50">
+              <td class="py-2 px-2 font-mono text-slate-400">#${s.id}</td>
+              <td class="py-2 px-2 font-mono font-bold text-slate-700">${s.codigo}</td>
+              <td class="py-2 px-2">${s.fecha}</td>
+              <td class="py-2 px-2 text-right font-mono font-semibold text-orange-700">${s.cantidad}</td>
+              <td class="py-2 px-2 capitalize">${mesNombre}</td>
+              <td class="py-2 px-2 text-center">
+                <button onclick="eliminarSalida(${s.id})" title="Eliminar salida #${s.id}" class="text-red-500 hover:text-red-700 font-bold">
+                  ×
+                </button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      // 2. Panel derecho: Matriz Enero - Diciembre + Promedio
+      const matriz = {};
+      inventario.forEach(i => matriz[i.codigo] = Array(12).fill(0));
+      const totalesMes = Array(12).fill(0);
+
+      salidas.forEach(s => {
+        const { anio, mesIndex } = parseFecha(s.fecha);
+        if (anio === anioFiltro && matriz[s.codigo]) {
+          matriz[s.codigo][mesIndex] += s.cantidad;
+          totalesMes[mesIndex] += s.cantidad;
+        }
+      });
+
+      // Meses con actividad para calcular el promedio mensual real
+      const mesesActivos = totalesMes.filter(t => t > 0).length || 1;
+
+      document.getElementById('tabla-matriz').innerHTML = inventario.map((i, idx) => {
+        const sumaFila = matriz[i.codigo].reduce((acc, val) => acc + val, 0);
+        const promedio = (sumaFila / mesesActivos).toFixed(1);
+        return `
+          <tr class="${idx % 2 === 1 ? 'bg-orange-50/30' : 'bg-white'}">
+            <td class="py-1.5 px-2 font-mono font-bold">${i.codigo}</td>
+            <td class="py-1.5 px-2 truncate max-w-[200px]" title="${i.descripcion}">${i.descripcion}</td>
+            ${matriz[i.codigo].map(val => `
+              <td class="py-1.5 px-1.5 text-right font-mono ${val > 0 ? 'font-semibold text-orange-800' : 'text-slate-400'}">
+                ${val}
+              </td>
+            `).join('')}
+            <td class="py-1.5 px-2 text-right font-mono font-bold bg-orange-50">${promedio}</td>
+          </tr>
+        `;
+      }).join('');
+
+      const sumaTotalAnual = totalesMes.reduce((acc, val) => acc + val, 0);
+      const promedioTotal = (sumaTotalAnual / mesesActivos).toFixed(1);
+
+      document.getElementById('tfoot-totales').innerHTML = `
+        <tr>
+          <td colspan="2" class="py-2.5 px-2">TOTAL POR MES (${anioFiltro})</td>
+          ${totalesMes.map(t => `<td class="py-2.5 px-1.5 text-right font-mono">${t}</td>`).join('')}
+          <td class="py-2.5 px-2 text-right font-mono bg-orange-100">${promedioTotal}</td>
+        </tr>
+      `;
+    }
+
+    document.getElementById('form-salida').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const codigo = document.getElementById('sel-insumo').value;
+      const fecha = document.getElementById('inp-fecha').value;
+      const cantidad = Number(document.getElementById('inp-cantidad').value);
+
+      const insumoActual = inventario.find(i => i.codigo === codigo);
+      if (insumoActual && cantidad > insumoActual.stock_actual) {
+        const continuar = confirm(
+          `Atención: estás registrando una salida de ${cantidad} unidades, pero el stock disponible de ${codigo} es ${insumoActual.stock_actual}.\n\n¿Deseas registrar la salida de todas formas?`
+        );
+        if (!continuar) return;
+      }
+
+      const btn = document.getElementById('btn-guardar');
+      btn.disabled = true;
+
+      const { error } = await db.from('salidas').insert([{ codigo, fecha, cantidad }]);
+      btn.disabled = false;
+
+      if (error) return alert('Error al registrar salida: ' + error.message);
+
+      document.getElementById('inp-cantidad').value = '';
+      cargarDatos();
+    });
+
+    async function eliminarSalida(id) {
+      if (!confirm(`¿Eliminar el registro de salida #${id}? El inventario se recalculará automáticamente.`)) return;
+      const { error } = await db.from('salidas').delete().eq('id', id);
+      if (error) return alert('Error al eliminar: ' + error.message);
+      cargarDatos();
+    }
+
+    document.getElementById('filtro-anio').addEventListener('change', renderVistas);
+    cargarDatos();
+  </script>
+</body>
+</html>
