@@ -1,13 +1,11 @@
 // =========================================================================
-// CONFIGURACIÓN DE SUPABASE (Reemplaza con tus credenciales de proyecto)
+// CONFIGURACIÓN DE SUPABASE - credenciales proyecto en supabase
 // =========================================================================
 const SUPABASE_URL = 'https://phrquhgzchpdllodjnia.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_iSyis39eXgxmRJyAIB4vog_eLyb_i-9';
 
 // =========================================================================
 // UMBRAL DE ALERTA DE STOCK BAJO
-// Cambia este número (20) para ajustar cuándo se marca un insumo en rojo.
-// =========================================================================
 const UMBRAL_STOCK_BAJO = 10;
 
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
