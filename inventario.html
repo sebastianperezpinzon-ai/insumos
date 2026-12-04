@@ -59,7 +59,7 @@
     </div>
   </main>
 
-  <!-- Modal Crear Insumo / Editar Datos -->
+  <!-- Modal Crear Insumo / Editar Descripción -->
   <div id="modal-insumo" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
     <div class="bg-white rounded-xl max-w-md w-full p-6 space-y-4 shadow-xl">
       <h3 id="modal-titulo" class="text-lg font-bold text-slate-800">Nuevo Insumo</h3>
@@ -75,6 +75,9 @@
             placeholder="Ej. CAF10"
             class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm uppercase disabled:bg-slate-100 disabled:text-slate-500"
           />
+          <p class="text-[11px] text-slate-500 mt-1">
+            Para mostrar foto, guarda el archivo en tu repositorio como <code>img/CODIGO.jpg</code> (o <code>.png</code> / <code>.webp</code>).
+          </p>
         </div>
 
         <div>
@@ -86,21 +89,6 @@
             placeholder="Nombre del producto"
             class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
           />
-        </div>
-
-        <div>
-          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">
-            Ruta en carpeta GitHub <span class="text-[11px] font-normal text-slate-400">(opcional)</span>
-          </label>
-          <input
-            type="text"
-            id="inp-imagen"
-            placeholder="Dejar vacío para usar img/CODIGO.jpg automáticamente"
-            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
-          />
-          <p class="text-[11px] text-slate-500 mt-1">
-            Sube la foto a la carpeta <code>img/</code> de tu repositorio como <code>CODIGO.jpg</code> o <code>CODIGO.png</code>.
-          </p>
         </div>
 
         <div>
@@ -148,9 +136,9 @@
 
     let inventarioCompleto = [];
 
-    // Busca automáticamente img/CODIGO.jpg -> .png -> .webp si no hay ruta personalizada
+    // Busca automáticamente img/CODIGO.jpg -> .png -> .webp
     function manejarErrorImagen(img, codigo) {
-      const intento = img.dataset.intento || 'fin';
+      const intento = img.dataset.intento;
       if (intento === 'jpg') {
         img.dataset.intento = 'png';
         img.src = `img/${codigo}.png`;
@@ -167,7 +155,7 @@
 
     async function cargarInventario() {
       const [resInicial, resInventario] = await Promise.all([
-        db.from('inicial').select('codigo, stock_inicial, imagen_url'),
+        db.from('inicial').select('codigo, stock_inicial'),
         db.from('inventario').select('*').order('codigo')
       ]);
 
@@ -179,12 +167,11 @@
       }
 
       const mapInicial = {};
-      (resInicial.data || []).forEach(i => mapInicial[i.codigo] = i);
+      (resInicial.data || []).forEach(i => mapInicial[i.codigo] = i.stock_inicial);
 
       inventarioCompleto = (resInventario.data || []).map(item => ({
         ...item,
-        stock_inicial: mapInicial[item.codigo]?.stock_inicial ?? 0,
-        imagen_url: mapInicial[item.codigo]?.imagen_url || ''
+        stock_inicial: mapInicial[item.codigo] ?? 0
       }));
 
       renderTabla();
@@ -208,16 +195,14 @@
 
       tbody.innerHTML = filtrados.map(i => {
         const esBajo = i.stock_actual <= ALERTA_MINIMA;
-        const rutaInicial = i.imagen_url ? i.imagen_url : `img/${i.codigo}.jpg`;
-        const modoIntento = i.imagen_url ? 'fin' : 'jpg';
 
         // Tamaño fijo w-14 h-14 (56x56px) para uniformidad total en la tabla
         const celdaImagen = `
           <div class="w-14 h-14 mx-auto shrink-0">
             <img
-              src="${rutaInicial}"
+              src="img/${i.codigo}.jpg"
               alt="${i.codigo}"
-              data-intento="${modoIntento}"
+              data-intento="jpg"
               onerror="manejarErrorImagen(this, '${i.codigo}')"
               class="w-14 h-14 object-cover rounded-lg border border-slate-200 bg-white"
             />
@@ -243,7 +228,7 @@
             </td>
             <td class="py-2 px-4 text-center">
               <button onclick="editarInsumo('${i.codigo}')" class="text-xs text-blue-600 hover:underline font-semibold">
-                Editar
+                Editar nombre
               </button>
             </td>
           </tr>
@@ -257,7 +242,6 @@
       document.getElementById('inp-codigo').value = '';
       document.getElementById('inp-codigo').disabled = false;
       document.getElementById('inp-descripcion').value = '';
-      document.getElementById('inp-imagen').value = '';
       document.getElementById('inp-inicial').value = 0;
       document.getElementById('inp-inicial').disabled = false;
       document.getElementById('nota-fijo').classList.add('hidden');
@@ -267,12 +251,11 @@
     function editarInsumo(codigo) {
       const item = inventarioCompleto.find(x => x.codigo === codigo);
       if (!item) return;
-      document.getElementById('modal-titulo').textContent = `Editar Insumo (${item.codigo})`;
+      document.getElementById('modal-titulo').textContent = `Editar Descripción (${item.codigo})`;
       document.getElementById('edit-mode').value = 'edit';
       document.getElementById('inp-codigo').value = item.codigo;
       document.getElementById('inp-codigo').disabled = true;
       document.getElementById('inp-descripcion').value = item.descripcion;
-      document.getElementById('inp-imagen').value = item.imagen_url || '';
       document.getElementById('inp-inicial').value = item.stock_inicial;
       document.getElementById('inp-inicial').disabled = true;
       document.getElementById('nota-fijo').classList.remove('hidden');
@@ -288,17 +271,16 @@
       const mode = document.getElementById('edit-mode').value;
       const codigo = document.getElementById('inp-codigo').value.trim().toUpperCase();
       const descripcion = document.getElementById('inp-descripcion').value.trim();
-      const imagen_url = document.getElementById('inp-imagen').value.trim() || null;
       const stock_inicial = Number(document.getElementById('inp-inicial').value);
 
       if (mode === 'create') {
-        const { error } = await db.from('inicial').insert([{ codigo, descripcion, imagen_url, stock_inicial }]);
+        const { error } = await db.from('inicial').insert([{ codigo, descripcion, stock_inicial }]);
         if (error) return alert('Error al crear insumo: ' + error.message);
 
         await db.from('contrato').insert([{ codigo, cant_contrato: 0 }]);
       } else {
-        const { error } = await db.from('inicial').update({ descripcion, imagen_url }).eq('codigo', codigo);
-        if (error) return alert('Error al actualizar insumo: ' + error.message);
+        const { error } = await db.from('inicial').update({ descripcion }).eq('codigo', codigo);
+        if (error) return alert('Error al actualizar descripción: ' + error.message);
       }
 
       cerrarModal();
