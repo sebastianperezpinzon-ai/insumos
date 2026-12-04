@@ -40,8 +40,8 @@
         <thead class="bg-[#2F6FED] text-white uppercase text-xs">
           <tr>
             <th class="py-3 px-4">Código</th>
+            <th class="py-3 px-4 text-center w-20">Imagen</th>
             <th class="py-3 px-4">Item</th>
-            <th class="py-3 px-4">Imagen</th>
             <th class="py-3 px-4 text-right">Stock Inicial</th>
             <th class="py-3 px-4 text-right">Entradas</th>
             <th class="py-3 px-4 text-right">Salidas</th>
@@ -52,14 +52,14 @@
         </thead>
         <tbody id="tabla-inventario" class="divide-y divide-slate-200">
           <tr>
-            <td colspan="8" class="p-6 text-center text-slate-400">Cargando inventario...</td>
+            <td colspan="9" class="p-6 text-center text-slate-400">Cargando inventario...</td>
           </tr>
         </tbody>
       </table>
     </div>
   </main>
 
-  <!-- Modal Crear Insumo / Editar Descripción -->
+  <!-- Modal Crear Insumo / Editar Datos -->
   <div id="modal-insumo" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
     <div class="bg-white rounded-xl max-w-md w-full p-6 space-y-4 shadow-xl">
       <h3 id="modal-titulo" class="text-lg font-bold text-slate-800">Nuevo Insumo</h3>
@@ -86,6 +86,21 @@
             placeholder="Nombre del producto"
             class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
           />
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">
+            Ruta en carpeta GitHub <span class="text-[11px] font-normal text-slate-400">(opcional)</span>
+          </label>
+          <input
+            type="text"
+            id="inp-imagen"
+            placeholder="Dejar vacío para usar img/CODIGO.jpg automáticamente"
+            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+          />
+          <p class="text-[11px] text-slate-500 mt-1">
+            Sube la foto a la carpeta <code>img/</code> de tu repositorio como <code>CODIGO.jpg</code> o <code>CODIGO.png</code>.
+          </p>
         </div>
 
         <div>
@@ -127,32 +142,49 @@
 
     // =========================================================================
     // UMBRAL DE ALERTA DE STOCK BAJO (Heredado de config.js = 20)
-    // Para cambiar el límite de alerta únicamente en esta vista, modifica el valor:
     const ALERTA_MINIMA = UMBRAL_STOCK_BAJO; // Valor actual: 20 unidades
     // =========================================================================
     document.getElementById('span-umbral').textContent = ALERTA_MINIMA;
 
     let inventarioCompleto = [];
 
+    // Busca automáticamente img/CODIGO.jpg -> .png -> .webp si no hay ruta personalizada
+    function manejarErrorImagen(img, codigo) {
+      const intento = img.dataset.intento || 'fin';
+      if (intento === 'jpg') {
+        img.dataset.intento = 'png';
+        img.src = `img/${codigo}.png`;
+      } else if (intento === 'png') {
+        img.dataset.intento = 'webp';
+        img.src = `img/${codigo}.webp`;
+      } else {
+        img.style.display = 'none';
+        if (img.nextElementSibling) {
+          img.nextElementSibling.style.display = 'flex';
+        }
+      }
+    }
+
     async function cargarInventario() {
       const [resInicial, resInventario] = await Promise.all([
-        db.from('inicial').select('codigo, stock_inicial'),
+        db.from('inicial').select('codigo, stock_inicial, imagen_url'),
         db.from('inventario').select('*').order('codigo')
       ]);
 
       if (resInicial.error || resInventario.error) {
         console.error(resInicial.error || resInventario.error);
         document.getElementById('tabla-inventario').innerHTML =
-          `<tr><td colspan="8" class="p-6 text-center text-red-600">Error al cargar datos de Supabase.</td></tr>`;
+          `<tr><td colspan="9" class="p-6 text-center text-red-600">Error al cargar datos de Supabase.</td></tr>`;
         return;
       }
 
       const mapInicial = {};
-      (resInicial.data || []).forEach(i => mapInicial[i.codigo] = i.stock_inicial);
+      (resInicial.data || []).forEach(i => mapInicial[i.codigo] = i);
 
       inventarioCompleto = (resInventario.data || []).map(item => ({
         ...item,
-        stock_inicial: mapInicial[item.codigo] ?? 0
+        stock_inicial: mapInicial[item.codigo]?.stock_inicial ?? 0,
+        imagen_url: mapInicial[item.codigo]?.imagen_url || ''
       }));
 
       renderTabla();
@@ -170,28 +202,48 @@
 
       const tbody = document.getElementById('tabla-inventario');
       if (filtrados.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-slate-400">No se encontraron insumos.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" class="p-6 text-center text-slate-400">No se encontraron insumos.</td></tr>`;
         return;
       }
 
       tbody.innerHTML = filtrados.map(i => {
         const esBajo = i.stock_actual <= ALERTA_MINIMA;
+        const rutaInicial = i.imagen_url ? i.imagen_url : `img/${i.codigo}.jpg`;
+        const modoIntento = i.imagen_url ? 'fin' : 'jpg';
+
+        // Tamaño fijo w-14 h-14 (56x56px) para uniformidad total en la tabla
+        const celdaImagen = `
+          <div class="w-14 h-14 mx-auto shrink-0">
+            <img
+              src="${rutaInicial}"
+              alt="${i.codigo}"
+              data-intento="${modoIntento}"
+              onerror="manejarErrorImagen(this, '${i.codigo}')"
+              class="w-14 h-14 object-cover rounded-lg border border-slate-200 bg-white"
+            />
+            <div style="display:none" class="w-14 h-14 rounded-lg bg-slate-100 border border-slate-200 items-center justify-center text-slate-400 text-[11px]">
+              Sin img
+            </div>
+          </div>
+        `;
+
         return `
           <tr class="${esBajo ? 'bg-red-50/70' : 'hover:bg-slate-50'}">
-            <td class="py-2.5 px-4 font-mono font-bold text-slate-700">${i.codigo}</td>
-            <td class="py-2.5 px-4">${i.descripcion}</td>
-            <td class="py-2.5 px-4 text-right font-mono text-slate-500">${i.stock_inicial}</td>
-            <td class="py-2.5 px-4 text-right font-mono text-emerald-700">${i.entradas}</td>
-            <td class="py-2.5 px-4 text-right font-mono text-amber-700">${i.salidas}</td>
-            <td class="py-2.5 px-4 text-right font-mono font-bold ${esBajo ? 'text-red-600' : 'text-slate-900'}">${i.stock_actual}</td>
-            <td class="py-2.5 px-4 text-center">
+            <td class="py-2 px-4 font-mono font-bold text-slate-700">${i.codigo}</td>
+            <td class="py-2 px-4 text-center">${celdaImagen}</td>
+            <td class="py-2 px-4">${i.descripcion}</td>
+            <td class="py-2 px-4 text-right font-mono text-slate-500">${i.stock_inicial}</td>
+            <td class="py-2 px-4 text-right font-mono text-emerald-700">${i.entradas}</td>
+            <td class="py-2 px-4 text-right font-mono text-amber-700">${i.salidas}</td>
+            <td class="py-2 px-4 text-right font-mono font-bold ${esBajo ? 'text-red-600' : 'text-slate-900'}">${i.stock_actual}</td>
+            <td class="py-2 px-4 text-center">
               ${esBajo
                 ? `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-red-100 text-red-700">Stock Bajo</span>`
                 : `<span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-700">OK</span>`}
             </td>
-            <td class="py-2.5 px-4 text-center">
+            <td class="py-2 px-4 text-center">
               <button onclick="editarInsumo('${i.codigo}')" class="text-xs text-blue-600 hover:underline font-semibold">
-                Editar nombre
+                Editar
               </button>
             </td>
           </tr>
@@ -205,6 +257,7 @@
       document.getElementById('inp-codigo').value = '';
       document.getElementById('inp-codigo').disabled = false;
       document.getElementById('inp-descripcion').value = '';
+      document.getElementById('inp-imagen').value = '';
       document.getElementById('inp-inicial').value = 0;
       document.getElementById('inp-inicial').disabled = false;
       document.getElementById('nota-fijo').classList.add('hidden');
@@ -214,11 +267,12 @@
     function editarInsumo(codigo) {
       const item = inventarioCompleto.find(x => x.codigo === codigo);
       if (!item) return;
-      document.getElementById('modal-titulo').textContent = `Editar Descripción (${item.codigo})`;
+      document.getElementById('modal-titulo').textContent = `Editar Insumo (${item.codigo})`;
       document.getElementById('edit-mode').value = 'edit';
       document.getElementById('inp-codigo').value = item.codigo;
       document.getElementById('inp-codigo').disabled = true;
       document.getElementById('inp-descripcion').value = item.descripcion;
+      document.getElementById('inp-imagen').value = item.imagen_url || '';
       document.getElementById('inp-inicial').value = item.stock_inicial;
       document.getElementById('inp-inicial').disabled = true;
       document.getElementById('nota-fijo').classList.remove('hidden');
@@ -234,19 +288,17 @@
       const mode = document.getElementById('edit-mode').value;
       const codigo = document.getElementById('inp-codigo').value.trim().toUpperCase();
       const descripcion = document.getElementById('inp-descripcion').value.trim();
+      const imagen_url = document.getElementById('inp-imagen').value.trim() || null;
       const stock_inicial = Number(document.getElementById('inp-inicial').value);
 
       if (mode === 'create') {
-        // Inserta en "inicial"; el trigger en Supabase crea automáticamente el registro en "inventario"
-        const { error } = await db.from('inicial').insert([{ codigo, descripcion, stock_inicial }]);
+        const { error } = await db.from('inicial').insert([{ codigo, descripcion, imagen_url, stock_inicial }]);
         if (error) return alert('Error al crear insumo: ' + error.message);
 
-        // Crea también su fila base en "contrato" con cantidad 0
         await db.from('contrato').insert([{ codigo, cant_contrato: 0 }]);
       } else {
-        // Solo actualiza la descripción; stock_inicial permanece intacto
-        const { error } = await db.from('inicial').update({ descripcion }).eq('codigo', codigo);
-        if (error) return alert('Error al actualizar descripción: ' + error.message);
+        const { error } = await db.from('inicial').update({ descripcion, imagen_url }).eq('codigo', codigo);
+        if (error) return alert('Error al actualizar insumo: ' + error.message);
       }
 
       cerrarModal();
