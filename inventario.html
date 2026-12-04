@@ -3,17 +3,6 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-   <style>
-    .imagen-zoom {
-      width: 250px;
-      transition: transform 0.3s ease;
-      cursor: pointer;
-    }
-
-    .imagen-zoom:hover {
-      transform: scale(1.2);
-    }
-  </style>
   <title>Inventario - Control Insumos Aseo y Cafetería</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -69,6 +58,20 @@
       </table>
     </div>
   </main>
+
+  <!-- Ventana flotante que amplía la imagen al pasar el cursor -->
+  <div
+    id="zoom-preview"
+    class="hidden fixed z-50 pointer-events-none bg-white p-2.5 rounded-xl shadow-2xl border border-slate-300"
+  >
+    <img
+      id="zoom-preview-img"
+      src=""
+      alt="Vista ampliada"
+      class="w-60 h-60 object-contain rounded-lg bg-slate-50"
+    />
+    <p id="zoom-preview-label" class="text-xs font-bold text-center text-slate-700 mt-1.5 font-mono"></p>
+  </div>
 
   <!-- Modal Crear Insumo / Editar Descripción -->
   <div id="modal-insumo" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
@@ -164,6 +167,43 @@
       }
     }
 
+    // Funciones de ampliación al pasar el cursor
+    function mostrarZoom(img, codigo, e) {
+      if (img.style.display === 'none') return;
+      const box = document.getElementById('zoom-preview');
+      document.getElementById('zoom-preview-img').src = img.src;
+      document.getElementById('zoom-preview-label').textContent = codigo;
+      box.classList.remove('hidden');
+      moverZoom(e);
+    }
+
+    function moverZoom(e) {
+      const box = document.getElementById('zoom-preview');
+      if (box.classList.contains('hidden')) return;
+
+      const offset = 20;
+      const boxWidth = 260;
+      const boxHeight = 285;
+
+      let left = e.clientX + offset;
+      let top = e.clientY - boxHeight / 2;
+
+      if (left + boxWidth > window.innerWidth) {
+        left = e.clientX - boxWidth - offset;
+      }
+      if (top < 10) top = 10;
+      if (top + boxHeight > window.innerHeight - 10) {
+        top = window.innerHeight - boxHeight - 10;
+      }
+
+      box.style.left = `${left}px`;
+      box.style.top = `${top}px`;
+    }
+
+    function ocultarZoom() {
+      document.getElementById('zoom-preview').classList.add('hidden');
+    }
+
     async function cargarInventario() {
       const [resInicial, resInventario] = await Promise.all([
         db.from('inicial').select('codigo, stock_inicial'),
@@ -207,7 +247,7 @@
       tbody.innerHTML = filtrados.map(i => {
         const esBajo = i.stock_actual <= ALERTA_MINIMA;
 
-        // Tamaño fijo w-14 h-14 (56x56px) para uniformidad total en la tabla
+        // Miniatura fija 56x56px con zoom flotante al pasar el cursor
         const celdaImagen = `
           <div class="w-14 h-14 mx-auto shrink-0">
             <img
@@ -215,7 +255,10 @@
               alt="${i.codigo}"
               data-intento="jpg"
               onerror="manejarErrorImagen(this, '${i.codigo}')"
-              class="w-14 h-14 object-cover rounded-lg border border-slate-200 bg-white"
+              onmouseenter="mostrarZoom(this, '${i.codigo}', event)"
+              onmousemove="moverZoom(event)"
+              onmouseleave="ocultarZoom()"
+              class="w-14 h-14 object-cover rounded-lg border border-slate-200 bg-white cursor-zoom-in transition-transform duration-150 hover:scale-110"
             />
             <div style="display:none" class="w-14 h-14 rounded-lg bg-slate-100 border border-slate-200 items-center justify-center text-slate-400 text-[11px]">
               Sin img
