@@ -1,4 +1,3 @@
-// =========================================================================
 // CONFIGURACIÓN DE SUPABASE - credenciales proyecto en supabase
 // =========================================================================
 const SUPABASE_URL = 'https://phrquhgzchpdllodjnia.supabase.co';
