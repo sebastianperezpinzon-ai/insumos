@@ -33,7 +33,7 @@ function renderNavbar(paginaActiva) {
   ];
 
   const navHTML = `
-    <header class="bg-[#88B864] text-white shadow-md">
+    <header class="bg-[#0F26E1] text-white shadow-md">
       <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col md:flex-row items-center justify-between gap-4">
         <div class="flex items-center gap-3">
           <div class="bg-white/20 p-2.5 rounded-xl text-2xl">📦</div>
