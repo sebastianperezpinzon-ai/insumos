@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧾</text></svg>">
+  <title>Contrato - Control Insumos Aseo y Cafetería</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <div id="navbar-container"></div>
+
+  <main class="max-w-7xl mx-auto px-4 py-6 space-y-6">
+    <!-- Formulario para asignar o actualizar cantidad contratada -->
+    <section class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+      <form id="form-contrato" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+        <div class="md:col-span-6">
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Insumo (Código - Descripción)</label>
+          <select
+            id="sel-insumo"
+            required
+            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#5C8D3E]"
+          ></select>
+        </div>
+
+        <div class="md:col-span-3">
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Cant. Contrato</label>
+          <input
+            type="number"
+            id="inp-cant-contrato"
+            min="0"
+            required
+            placeholder="0"
+            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#5C8D3E]"
+          />
+        </div>
+
+        <div class="md:col-span-3">
+          <button
+            type="submit"
+            id="btn-guardar-contrato"
+            class="w-full bg-[#5C8D3E] hover:bg-[#4A7530] disabled:opacity-50 text-white font-semibold py-2 px-4 rounded-lg text-sm transition"
+          >
+            Guardar Cantidad
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Barra de búsqueda y filtro de año para entradas -->
+    <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-col md:flex-row items-center justify-between gap-4">
+      <input
+        type="text"
+        id="buscador"
+        placeholder="Buscar por código o descripción..."
+        class="border border-slate-300 rounded-lg px-3 py-2 text-sm w-full md:w-80 focus:outline-none focus:ring-2 focus:ring-[#5C8D3E]"
+      />
+
+      <div class="flex items-center gap-2 w-full md:w-auto justify-end">
+        <label for="filtro-anio-entradas" class="text-xs font-bold uppercase text-slate-600">
+          Contar entradas de:
+        </label>
+        <select id="filtro-anio-entradas" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+          <option value="todos">Todo el histórico</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Tabla de Seguimiento de Contrato -->
+    <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+      <table class="w-full text-sm text-left border-collapse">
+        <thead class="bg-[#5C8D3E] text-white uppercase text-xs">
+          <tr>
+            <th class="py-3 px-4 w-16">ID</th>
+            <th class="py-3 px-4 w-24">Código</th>
+            <th class="py-3 px-4">Descripción</th>
+            <th class="py-3 px-4 text-right">Cant. Contrato</th>
+            <th class="py-3 px-4 text-right">Cantidad Recibida</th>
+            <th class="py-3 px-4 text-right">Cantidad Restante</th>
+            <th class="py-3 px-4 text-center w-44">Ejecución</th>
+          </tr>
+        </thead>
+        <tbody id="tabla-contrato" class="divide-y divide-slate-200">
+          <tr>
+            <td colspan="7" class="p-6 text-center text-slate-400">Cargando datos del contrato...</td>
+          </tr>
+        </tbody>
+        <tfoot id="tfoot-contrato" class="bg-emerald-50 font-bold text-slate-900 border-t-2 border-[#5C8D3E]"></tfoot>
+      </table>
+    </section>
+  </main>
+
+  <script src="config.js"></script>
+  <script>
+    renderNavbar('contrato');
+
+    let registrosContrato = [];
+    let todasLasEntradas = [];
+
+    async function cargarContrato() {
+      const [resContrato, resEntradas, resInicial] = await Promise.all([
+        db.from('contrato').select('id, codigo, cant_contrato, inicial(descripcion)').order('id'),
+        db.from('entradas').select('codigo, fecha, cantidad'),
+        db.from('inicial').select('codigo, descripcion').order('codigo')
+      ]);
+
+      if (resContrato.error || resEntradas.error || resInicial.error) {
+        console.error(resContrato.error || resEntradas.error || resInicial.error);
+        document.getElementById('tabla-contrato').innerHTML =
+          `<tr><td colspan="7" class="p-6 text-center text-red-600">Error al cargar datos de Supabase.</td></tr>`;
+        return;
+      }
+
+      registrosContrato = resContrato.data || [];
+      todasLasEntradas = resEntradas.data || [];
+      const catalogoInicial = resInicial.data || [];
+
+      // Poblar selector de insumos con todo el catálogo disponible
+      const selInsumo = document.getElementById('sel-insumo');
+      const insumoPrevio = selInsumo.value;
+      selInsumo.innerHTML = catalogoInicial
+        .map(i => `<option value="${i.codigo}">${i.codigo} - ${i.descripcion}</option>`)
+        .join('');
+      if (insumoPrevio) selInsumo.value = insumoPrevio;
+
+      // Poblar filtro de años según las entradas registradas
+      const selAnio = document.getElementById('filtro-anio-entradas');
+      const anioPrevio = selAnio.value;
+      const anios = Array.from(
+        new Set([new Date().getFullYear(), ...todasLasEntradas.map(e => parseFecha(e.fecha).anio)])
+      ).sort((a, b) => b - a);
+
+      selAnio.innerHTML = `<option value="todos">Todo el histórico</option>` +
+        anios.map(a => `<option value="${a}">Año ${a}</option>`).join('');
+      if (anioPrevio) selAnio.value = anioPrevio;
+
+      renderTablaContrato();
+    }
+
+    function renderTablaContrato() {
+      const filtroAnio = document.getElementById('filtro-anio-entradas').value;
+      const q = document.getElementById('buscador').value.toLowerCase().trim();
+
+      // Sumar cantidades recibidas desde "entradas" por cada código
+      const mapRecibidas = {};
+      todasLasEntradas.forEach(e => {
+        const { anio } = parseFecha(e.fecha);
+        if (filtroAnio === 'todos' || anio === Number(filtroAnio)) {
+          mapRecibidas[e.codigo] = (mapRecibidas[e.codigo] || 0) + e.cantidad;
+        }
+      });
+
+      const filtrados = registrosContrato.filter(row => {
+        const desc = (row.inicial?.descripcion || '').toLowerCase();
+        return row.codigo.toLowerCase().includes(q) || desc.includes(q);
+      });
+
+      const tbody = document.getElementById('tabla-contrato');
+      const tfoot = document.getElementById('tfoot-contrato');
+
+      if (filtrados.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="p-6 text-center text-slate-400">No se encontraron registros.</td></tr>`;
+        tfoot.innerHTML = '';
+        return;
+      }
+
+      let totalContrato = 0;
+      let totalRecibida = 0;
+      let totalRestante = 0;
+
+      tbody.innerHTML = filtrados.map(row => {
+        const descripcion = row.inicial?.descripcion || '';
+        const cantContrato = row.cant_contrato || 0;
+        const cantRecibida = mapRecibidas[row.codigo] || 0;
+        const cantRestante = cantContrato - cantRecibida;
+
+        totalContrato += cantContrato;
+        totalRecibida += cantRecibida;
+        totalRestante += cantRestante;
+
+        const porcentaje = cantContrato > 0
+          ? Math.min(100, Math.round((cantRecibida / cantContrato) * 100))
+          : 0;
+
+        const saldoBajo = cantContrato > 0 && cantRestante > 0 && cantRestante <= UMBRAL_STOCK_BAJO;
+        const excedido = cantContrato > 0 && cantRestante < 0;
+
+        let colorRestante = 'text-emerald-700';
+        let bgFila = 'hover:bg-slate-50';
+        if (excedido) {
+          colorRestante = 'text-red-600';
+          bgFila = 'bg-red-50/60';
+        } else if (saldoBajo) {
+          colorRestante = 'text-amber-700';
+          bgFila = 'bg-amber-50/60';
+        }
+
+        return `
+          <tr class="${bgFila}">
+            <td class="py-2.5 px-4 font-mono text-slate-500">#${row.id}</td>
+            <td class="py-2.5 px-4 font-mono font-bold text-slate-700">${row.codigo}</td>
+            <td class="py-2.5 px-4">${descripcion}</td>
+            <td class="py-2.5 px-4 text-right font-mono font-semibold">
+              <button
+                type="button"
+                onclick="seleccionarParaEditar('${row.codigo}', ${cantContrato})"
+                title="Clic para editar cantidad contratada"
+                class="underline decoration-dotted hover:text-[#5C8D3E] cursor-pointer"
+              >
+                ${cantContrato}
+              </button>
+            </td>
+            <td class="py-2.5 px-4 text-right font-mono text-blue-700 font-semibold">${cantRecibida}</td>
+            <td class="py-2.5 px-4 text-right font-mono font-bold ${colorRestante}">${cantRestante}</td>
+            <td class="py-2.5 px-4">
+              <div class="flex items-center gap-2">
+                <div class="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
+                  <div
+                    class="${excedido ? 'bg-red-500' : 'bg-[#5C8D3E]'} h-2 rounded-full transition-all"
+                    style="width: ${porcentaje}%"
+                  ></div>
+                </div>
+                <span class="text-xs font-mono w-10 text-right">${porcentaje}%</span>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      const porcentajeGlobal = totalContrato > 0
+        ? Math.min(100, Math.round((totalRecibida / totalContrato) * 100))
+        : 0;
+
+      tfoot.innerHTML = `
+        <tr>
+          <td colspan="3" class="py-3 px-4 uppercase text-xs">Totales (${filtrados.length} ítems)</td>
+          <td class="py-3 px-4 text-right font-mono">${totalContrato}</td>
+          <td class="py-3 px-4 text-right font-mono text-blue-800">${totalRecibida}</td>
+          <td class="py-3 px-4 text-right font-mono">${totalRestante}</td>
+          <td class="py-3 px-4 text-center font-mono text-xs">${porcentajeGlobal}% ejecutado</td>
+        </tr>
+      `;
+    }
+
+    function seleccionarParaEditar(codigo, cantidadActual) {
+      document.getElementById('sel-insumo').value = codigo;
+      const input = document.getElementById('inp-cant-contrato');
+      input.value = cantidadActual;
+      input.focus();
+      input.select();
+    }
+
+    document.getElementById('form-contrato').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btn-guardar-contrato');
+      btn.disabled = true;
+
+      const codigo = document.getElementById('sel-insumo').value;
+      const cant_contrato = Number(document.getElementById('inp-cant-contrato').value);
+
+      const { error } = await db
+        .from('contrato')
+        .upsert({ codigo, cant_contrato }, { onConflict: 'codigo' });
+
+      btn.disabled = false;
+
+      if (error) return alert('Error al actualizar contrato: ' + error.message);
+
+      document.getElementById('inp-cant-contrato').value = '';
+      cargarContrato();
+    });
+
+    document.getElementById('buscador').addEventListener('input', renderTablaContrato);
+    document.getElementById('filtro-anio-entradas').addEventListener('change', renderTablaContrato);
+
+    cargarContrato();
+  </script>
+</body>
+</html>
